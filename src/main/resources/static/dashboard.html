@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expense Tracker - Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-logo">💰 Expense Tracker</div>
+    <div class="nav-right">
+      <span id="user-name">Hi, User!</span>
+      <button onclick="logout()" class="btn-logout">Logout</button>
+    </div>
+  </nav>
+
+  <div class="dashboard">
+
+    <!-- Summary Card -->
+    <div class="summary-card">
+      <p>Total Expenses</p>
+      <h1 id="total-amount">₹0.00</h1>
+    </div>
+
+    <div class="two-col">
+
+      <!-- Add Expense Form -->
+      <div class="card">
+        <h3>➕ Add Expense</h3>
+        <div id="form-error" class="error-msg hidden"></div>
+        <form id="expense-form">
+          <div class="input-group">
+            <label>Title</label>
+            <input type="text" id="title" placeholder="e.g. Lunch" required />
+          </div>
+          <div class="input-group">
+            <label>Amount (₹)</label>
+            <input type="number" id="amount" placeholder="e.g. 250" required />
+          </div>
+          <div class="input-group">
+            <label>Category</label>
+            <select id="category">
+              <option value="1">Food</option>
+              <option value="2">Travel</option>
+              <option value="3">Bills</option>
+              <option value="4">Shopping</option>
+              <option value="5">Health</option>
+              <option value="6">Other</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label>Date</label>
+            <input type="date" id="date" required />
+          </div>
+          <div class="input-group">
+            <label>Note (optional)</label>
+            <input type="text" id="note" placeholder="Any note..." />
+          </div>
+          <button type="submit" class="btn-primary">Add Expense</button>
+        </form>
+      </div>
+
+      <!-- Chart -->
+      <div class="card">
+        <h3>📊 Spending by Category</h3>
+        <canvas id="pie-chart"></canvas>
+        <p id="no-chart-msg" class="empty-msg">Add expenses to see chart</p>
+      </div>
+
+    </div>
+
+    <!-- Expense Table -->
+    <div class="card">
+      <h3>📋 All Expenses</h3>
+      <div id="no-expenses" class="empty-msg">No expenses yet. Add one above!</div>
+      <table id="expense-table" class="hidden">
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Amount</th>
+            <th>Category</th>
+            <th>Date</th>
+            <th>Note</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="expense-body"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+<script>
+  const token = localStorage.getItem('token');
+  if (!token) { window.location.href = 'index.html'; }
+
+  document.getElementById('user-name').textContent =
+    'Hi, ' + (localStorage.getItem('name') || 'User') + '!';
+
+  document.getElementById('date').valueAsDate = new Date();
+
+  let pieChart = null;
+
+  async function loadExpenses() {
+    try {
+      const res = await fetch('/api/expenses', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const expenses = await res.json();
+      renderTable(expenses);
+      renderChart(expenses);
+      renderTotal(expenses);
+    } catch (err) {
+      console.error('Load error:', err);
+    }
+  }
+
+  function renderTotal(expenses) {
+    const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+    document.getElementById('total-amount').textContent = '₹' + total.toFixed(2);
+  }
+
+  function renderTable(expenses) {
+    const tbody = document.getElementById('expense-body');
+    const table = document.getElementById('expense-table');
+    const noMsg = document.getElementById('no-expenses');
+    tbody.innerHTML = '';
+
+    if (expenses.length === 0) {
+      table.classList.add('hidden');
+      noMsg.classList.remove('hidden');
+      return;
+    }
+
+    table.classList.remove('hidden');
+    noMsg.classList.add('hidden');
+
+    expenses.forEach(function(exp) {
+      const row = document.createElement('tr');
+      row.innerHTML =
+        '<td>' + exp.title + '</td>' +
+        '<td>₹' + exp.amount + '</td>' +
+        '<td>' + (exp.category ? exp.category.name : '-') + '</td>' +
+        '<td>' + exp.date + '</td>' +
+        '<td>' + (exp.note || '-') + '</td>' +
+        '<td><button class="btn-delete" onclick="deleteExpense(' + exp.id + ')">🗑 Delete</button></td>';
+      tbody.appendChild(row);
+    });
+  }
+
+  function renderChart(expenses) {
+    const noChart = document.getElementById('no-chart-msg');
+    const canvas = document.getElementById('pie-chart');
+
+    if (expenses.length === 0) {
+      noChart.classList.remove('hidden');
+      canvas.classList.add('hidden');
+      return;
+    }
+
+    noChart.classList.add('hidden');
+    canvas.classList.remove('hidden');
+
+    const categoryMap = {};
+    expenses.forEach(function(e) {
+      const cat = e.category ? e.category.name : 'Other';
+      categoryMap[cat] = (categoryMap[cat] || 0) + e.amount;
+    });
+
+    if (pieChart) pieChart.destroy();
+
+    pieChart = new Chart(canvas, {
+      type: 'pie',
+      data: {
+        labels: Object.keys(categoryMap),
+        datasets: [{
+          data: Object.values(categoryMap),
+          backgroundColor: ['#4f46e5','#10b981','#f59e0b','#ef4444','#3b82f6','#8b5cf6']
+        }]
+      },
+      options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+  }
+
+  document.getElementById('expense-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const body = {
+      title: document.getElementById('title').value,
+      amount: parseFloat(document.getElementById('amount').value),
+      categoryId: parseInt(document.getElementById('category').value),
+      date: document.getElementById('date').value,
+      note: document.getElementById('note').value
+    };
+
+    try {
+      const res = await fetch('/api/expenses', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error('Failed');
+      document.getElementById('expense-form').reset();
+      document.getElementById('date').valueAsDate = new Date();
+      loadExpenses();
+    } catch(err) {
+      const errDiv = document.getElementById('form-error');
+      errDiv.textContent = 'Failed to add expense! ' + err.message;
+      errDiv.classList.remove('hidden');
+    }
+  });
+
+  async function deleteExpense(id) {
+    if (!confirm('Delete this expense?')) return;
+    await fetch('/api/expenses/' + id, {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    loadExpenses();
+  }
+
+  function logout() {
+    localStorage.clear();
+    window.location.href = 'index.html';
+  }
+
+  loadExpenses();
+</script>
+   </body>
+</html>

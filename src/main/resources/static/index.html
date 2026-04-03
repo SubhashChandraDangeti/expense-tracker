@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expense Tracker - Login</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="logo">💰</div>
+      <h1>Expense Tracker</h1>
+      <h2>Welcome Back</h2>
+
+      <div id="error-msg" class="error-msg hidden"></div>
+
+      <form id="login-form">
+        <div class="input-group">
+          <label>Email</label>
+          <input type="email" id="email" placeholder="you@example.com" required />
+        </div>
+        <div class="input-group">
+          <label>Password</label>
+          <input type="password" id="password" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn-primary">Login</button>
+      </form>
+
+      <p class="switch-link">Don't have an account? <a href="register.html">Register</a></p>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+
+      try {
+        const res = await fetch('http://localhost:8080/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+
+        if (!res.ok) throw new Error('Invalid credentials');
+
+        const data = await res.json();
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('name', data.name);
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        const errDiv = document.getElementById('error-msg');
+        errDiv.textContent = 'Invalid email or password!';
+        errDiv.classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
