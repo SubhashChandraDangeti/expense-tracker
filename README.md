@@ -105,7 +105,7 @@ bash
 
 **5. Open in browser**
 
-' '/index.html
+http://localhost:8080/index.html
 
 
 
