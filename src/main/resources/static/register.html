@@ -41,6 +41,8 @@
       const name = document.getElementById('name').value;
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
+      const errDiv = document.getElementById('error-msg');
+      errDiv.classList.add('hidden');
 
       try {
         const res = await fetch('/api/auth/register', {
@@ -49,15 +51,27 @@
           body: JSON.stringify({ name, email, password })
         });
 
-        if (!res.ok) throw new Error('Registration failed');
+        const text = await res.text();
+        console.log('Response:', text);
 
-        const data = await res.json();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch(e) {
+          throw new Error('Server error: ' + text);
+        }
+
+        if (!res.ok) {
+          throw new Error(data.message || data || 'Registration failed');
+        }
+
         localStorage.setItem('token', data.token);
         localStorage.setItem('name', data.name);
         window.location.href = 'dashboard.html';
+
       } catch (err) {
-        const errDiv = document.getElementById('error-msg');
-        errDiv.textContent = 'Registration failed. Email may already be in use.';
+        console.error('Registration error:', err);
+        errDiv.textContent = 'Error: ' + err.message;
         errDiv.classList.remove('hidden');
       }
     });
