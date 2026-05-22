@@ -130,5 +130,28 @@ http://localhost:8080/index.html
 
 <img width="1901" height="911" alt="Screenshot 2026-04-04 210825" src="https://github.com/user-attachments/assets/0198a75a-473d-4b3b-b118-db23b80197bd" />
 
-Check now ;
-**https://expense-tracker-7ed6.onrender.com/index.html**
+## 🚀 Live Demo
+
+**[https://expense-tracker-562939346679.asia-south1.run.app](https://expense-tracker-562939346679.asia-south1.run.app)**
+
+## ☁️ Google Cloud Deployment
+
+This application is deployed on **Google Cloud Run** and uses a free **Aiven MySQL** database.
+
+**1. Create a Database**
+- Create a free MySQL database on [Aiven](https://console.aiven.io/).
+- Note down your Service URI (e.g., `mysql://avnadmin:PASSWORD@HOST:PORT/defaultdb`).
+
+**2. Deploy to Google Cloud Run**
+Run the following command from the root of the project to build and deploy directly to Cloud Run:
+```bash
+gcloud run deploy expense-tracker \
+  --source . \
+  --platform managed \
+  --region asia-south1 \
+  --allow-unauthenticated \
+  --set-env-vars DB_URL="jdbc:mysql://<AIVEN_HOST>:<AIVEN_PORT>/defaultdb?sslMode=REQUIRED",DB_USER="<AIVEN_USER>",DB_PASSWORD="<AIVEN_PASSWORD>"
+```
+
+**3. Seed Categories**
+Don't forget to run the `INSERT INTO categories` SQL script on your new database so that the application has the necessary categories for expenses!
