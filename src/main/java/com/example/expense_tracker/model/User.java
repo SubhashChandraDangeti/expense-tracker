@@ -27,7 +27,6 @@ public class User {
     @PrePersist
     protected void onCreate() { createdAt = LocalDateTime.now(); }
 
-    // Getters and Setters
     public Long getId() { return id; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
@@ -38,17 +37,4 @@ public class User {
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
 
-    public static UserBuilder builder() { return new UserBuilder(); }
-
-    public static class UserBuilder {
-        private String name, email, password;
-        public UserBuilder name(String name) { this.name = name; return this; }
-        public UserBuilder email(String email) { this.email = email; return this; }
-        public UserBuilder password(String password) { this.password = password; return this; }
-        public User build() {
-            User u = new User();
-            u.name = name; u.email = email; u.password = password;
-            return u;
-        }
-    }
 }

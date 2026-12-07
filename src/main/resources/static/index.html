@@ -34,8 +34,10 @@
   <script>
     document.getElementById('login-form').addEventListener('submit', async function(e) {
       e.preventDefault();
-      const email = document.getElementById('email').value;
+      const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
+      const errDiv = document.getElementById('error-msg');
+      errDiv.classList.add('hidden');
 
       try {
         const res = await fetch('/api/auth/login', {
@@ -44,15 +46,16 @@
           body: JSON.stringify({ email, password })
         });
 
-        if (!res.ok) throw new Error('Invalid credentials');
+        if (res.status === 401) throw new Error('Invalid email or password.');
+        if (res.status === 400) throw new Error('Enter a valid email and password.');
+        if (!res.ok) throw new Error('Login failed. Please try again.');
 
         const data = await res.json();
         localStorage.setItem('token', data.token);
         localStorage.setItem('name', data.name);
         window.location.href = 'dashboard.html';
       } catch (err) {
-        const errDiv = document.getElementById('error-msg');
-        errDiv.textContent = 'Invalid email or password!';
+        errDiv.textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message;
         errDiv.classList.remove('hidden');
       }
     });

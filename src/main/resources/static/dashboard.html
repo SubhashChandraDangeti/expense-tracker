@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Expense Tracker - Dashboard</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
 </head>
 <body>
 
@@ -35,39 +35,34 @@
         <form id="expense-form">
           <div class="input-group">
             <label>Title</label>
-            <input type="text" id="title" placeholder="e.g. Lunch" required />
+            <input type="text" id="title" placeholder="e.g. Lunch" maxlength="255" required />
           </div>
           <div class="input-group">
             <label>Amount (₹)</label>
-            <input type="number" id="amount" placeholder="e.g. 250" required />
+            <input type="number" id="amount" placeholder="e.g. 250" min="0.01" max="999999999999.99" step="0.01" required />
           </div>
           <div class="input-group">
             <label>Category</label>
-            <select id="category">
-              <option value="1">Food</option>
-              <option value="2">Travel</option>
-              <option value="3">Bills</option>
-              <option value="4">Shopping</option>
-              <option value="5">Health</option>
-              <option value="6">Other</option>
-            </select>
+            <select id="category" required></select>
           </div>
           <div class="input-group">
             <label>Date</label>
-            <input type="date" id="date" required />
+            <input type="date" id="date" min="1000-01-01" max="9999-12-31" required />
           </div>
           <div class="input-group">
             <label>Note (optional)</label>
-            <input type="text" id="note" placeholder="Any note..." />
+            <input type="text" id="note" placeholder="Any note..." maxlength="255" />
           </div>
-          <button type="submit" class="btn-primary">Add Expense</button>
+          <button type="submit" class="btn-primary" disabled>Add Expense</button>
         </form>
       </div>
 
       <!-- Chart -->
       <div class="card">
         <h3>📊 Spending by Category</h3>
-        <canvas id="pie-chart"></canvas>
+        <div id="chart-container" class="chart-container hidden">
+          <canvas id="pie-chart"></canvas>
+        </div>
         <p id="no-chart-msg" class="empty-msg">Add expenses to see chart</p>
       </div>
 
@@ -96,26 +91,65 @@
 
 <script>
   const token = localStorage.getItem('token');
-  if (!token) { window.location.href = 'index.html'; }
+  const expenseForm = document.getElementById('expense-form');
+  const errorMessage = document.getElementById('form-error');
 
   document.getElementById('user-name').textContent =
     'Hi, ' + (localStorage.getItem('name') || 'User') + '!';
 
-  document.getElementById('date').valueAsDate = new Date();
+  function setToday() {
+    const today = new Date();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    document.getElementById('date').value = `${today.getFullYear()}-${month}-${day}`;
+  }
+
+  setToday();
 
   let pieChart = null;
 
+  async function expenseRequest(path = '', options = {}) {
+    const response = await fetch('/api/expenses' + path, {
+      ...options,
+      headers: { ...options.headers, Authorization: 'Bearer ' + token }
+    });
+    if (response.status === 401) {
+      logout();
+      throw new Error('Please log in again.');
+    }
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(problem.detail || 'The request failed. Please try again.');
+    }
+    return response;
+  }
+
+  function showError(error) {
+    errorMessage.textContent = error instanceof TypeError ? 'Could not reach the server.' : error.message;
+    errorMessage.classList.remove('hidden');
+  }
+
+  async function loadCategories() {
+    try {
+      const response = await expenseRequest('/categories');
+      const categories = await response.json();
+      const select = document.getElementById('category');
+      categories.forEach(category => select.add(new Option(category.name, category.id)));
+      expenseForm.querySelector('button[type="submit"]').disabled = categories.length === 0;
+    } catch (err) {
+      showError(err);
+    }
+  }
+
   async function loadExpenses() {
     try {
-      const res = await fetch('/api/expenses', {
-        headers: { 'Authorization': 'Bearer ' + token }
-      });
+      const res = await expenseRequest();
       const expenses = await res.json();
       renderTable(expenses);
       renderChart(expenses);
       renderTotal(expenses);
     } catch (err) {
-      console.error('Load error:', err);
+      showError(err);
     }
   }
 
@@ -128,7 +162,7 @@
     const tbody = document.getElementById('expense-body');
     const table = document.getElementById('expense-table');
     const noMsg = document.getElementById('no-expenses');
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
 
     if (expenses.length === 0) {
       table.classList.add('hidden');
@@ -140,38 +174,44 @@
     noMsg.classList.add('hidden');
 
     expenses.forEach(function(exp) {
-      const row = document.createElement('tr');
-      row.innerHTML =
-        '<td>' + exp.title + '</td>' +
-        '<td>₹' + exp.amount + '</td>' +
-        '<td>' + (exp.category ? exp.category.name : '-') + '</td>' +
-        '<td>' + exp.date + '</td>' +
-        '<td>' + (exp.note || '-') + '</td>' +
-        '<td><button class="btn-delete" onclick="deleteExpense(' + exp.id + ')">🗑 Delete</button></td>';
-      tbody.appendChild(row);
+      const row = tbody.insertRow();
+      const values = [exp.title, '₹' + exp.amount.toFixed(2), exp.category?.name || '-', exp.date, exp.note || '-'];
+      // Titles and notes are user input. Render them as text.
+      values.forEach(value => { row.insertCell().textContent = value; });
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'btn-delete';
+      deleteButton.textContent = '🗑 Delete';
+      deleteButton.addEventListener('click', () => deleteExpense(exp.id));
+      row.insertCell().appendChild(deleteButton);
     });
   }
 
   function renderChart(expenses) {
     const noChart = document.getElementById('no-chart-msg');
     const canvas = document.getElementById('pie-chart');
+    const chartContainer = document.getElementById('chart-container');
+    if (pieChart) {
+      pieChart.destroy();
+      pieChart = null;
+    }
 
-    if (expenses.length === 0) {
+    if (expenses.length === 0 || typeof Chart === 'undefined') {
+      noChart.textContent = expenses.length === 0 ? 'Add expenses to see chart' : 'The chart could not load.';
       noChart.classList.remove('hidden');
-      canvas.classList.add('hidden');
+      chartContainer.classList.add('hidden');
       return;
     }
 
     noChart.classList.add('hidden');
-    canvas.classList.remove('hidden');
+    chartContainer.classList.remove('hidden');
 
-    const categoryMap = {};
+    const categoryMap = Object.create(null);
     expenses.forEach(function(e) {
       const cat = e.category ? e.category.name : 'Other';
       categoryMap[cat] = (categoryMap[cat] || 0) + e.amount;
     });
 
-    if (pieChart) pieChart.destroy();
 
     pieChart = new Chart(canvas, {
       type: 'pie',
@@ -182,55 +222,58 @@
           backgroundColor: ['#4f46e5','#10b981','#f59e0b','#ef4444','#3b82f6','#8b5cf6']
         }]
       },
-      options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
     });
   }
 
-  document.getElementById('expense-form').addEventListener('submit', async function(e) {
+  expenseForm.addEventListener('submit', async function(e) {
     e.preventDefault();
+    errorMessage.classList.add('hidden');
     const body = {
-      title: document.getElementById('title').value,
-      amount: parseFloat(document.getElementById('amount').value),
+      title: document.getElementById('title').value.trim(),
+      amount: document.getElementById('amount').value,
       categoryId: parseInt(document.getElementById('category').value),
       date: document.getElementById('date').value,
       note: document.getElementById('note').value
     };
 
     try {
-      const res = await fetch('/api/expenses', {
+      await expenseRequest('', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error('Failed');
-      document.getElementById('expense-form').reset();
-      document.getElementById('date').valueAsDate = new Date();
-      loadExpenses();
+      expenseForm.reset();
+      setToday();
+      await loadExpenses();
     } catch(err) {
-      const errDiv = document.getElementById('form-error');
-      errDiv.textContent = 'Failed to add expense! ' + err.message;
-      errDiv.classList.remove('hidden');
+      showError(err);
     }
   });
 
   async function deleteExpense(id) {
     if (!confirm('Delete this expense?')) return;
-    await fetch('/api/expenses/' + id, {
-      method: 'DELETE',
-      headers: { 'Authorization': 'Bearer ' + token }
-    });
-    loadExpenses();
+    errorMessage.classList.add('hidden');
+    try {
+      await expenseRequest('/' + id, { method: 'DELETE' });
+      await loadExpenses();
+    } catch (err) {
+      showError(err);
+    }
   }
 
   function logout() {
-    localStorage.clear();
-    window.location.href = 'index.html';
+    localStorage.removeItem('token');
+    localStorage.removeItem('name');
+    window.location.replace('index.html');
   }
 
-  loadExpenses();
+  if (token) {
+    loadCategories();
+    loadExpenses();
+  } else {
+    logout();
+  }
 </script>
    </body>
 </html>

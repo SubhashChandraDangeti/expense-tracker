@@ -1,16 +1,19 @@
 package com.example.expense_tracker.controller;
 
+import com.example.expense_tracker.model.Category;
 import com.example.expense_tracker.model.Expense;
+import com.example.expense_tracker.model.dto.ExpenseRequest;
 import com.example.expense_tracker.service.ExpenseService;
-import org.springframework.http.ResponseEntity;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/expenses")
 public class ExpenseController {
-
     private final ExpenseService expenseService;
 
     public ExpenseController(ExpenseService expenseService) {
@@ -18,34 +21,23 @@ public class ExpenseController {
     }
 
     @GetMapping
-    public ResponseEntity<?> getExpenses(Authentication auth) {
-        try {
-            return ResponseEntity.ok(expenseService.getExpenses(auth.getName()));
-        } catch (Exception e) {
-            return ResponseEntity.status(500).body("Error: " + e.getMessage());
-        }
+    public List<Expense> getExpenses(Authentication authentication) {
+        return expenseService.getExpenses(authentication.getName());
+    }
+
+    @GetMapping("/categories")
+    public List<Category> getCategories() {
+        return expenseService.getCategories();
     }
 
     @PostMapping
-    public ResponseEntity<?> addExpense(
-            @RequestBody ExpenseService.ExpenseRequest request,
-            Authentication auth) {
-        try {
-            return ResponseEntity.ok(expenseService.addExpense(auth.getName(), request));
-        } catch (Exception e) {
-            return ResponseEntity.status(500).body("Error: " + e.getMessage());
-        }
+    public Expense addExpense(@Valid @RequestBody ExpenseRequest request, Authentication authentication) {
+        return expenseService.addExpense(authentication.getName(), request);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteExpense(
-            @PathVariable Long id,
-            Authentication auth) {
-        try {
-            expenseService.deleteExpense(auth.getName(), id);
-            return ResponseEntity.ok().build();
-        } catch (Exception e) {
-            return ResponseEntity.status(500).body("Error: " + e.getMessage());
-        }
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteExpense(@PathVariable Long id, Authentication authentication) {
+        expenseService.deleteExpense(authentication.getName(), id);
     }
 }

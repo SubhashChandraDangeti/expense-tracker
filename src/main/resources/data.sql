@@ -1,7 +1,8 @@
-INSERT IGNORE INTO categories (id, name) VALUES
-(1, 'Food'),
-(2, 'Travel'),
-(3, 'Bills'),
-(4, 'Shopping'),
-(5, 'Health'),
-(6, 'Other');
+-- Seed by name so existing category IDs and expense references stay intact.
+INSERT IGNORE INTO categories (name) VALUES
+('Food'),
+('Travel'),
+('Bills'),
+('Shopping'),
+('Health'),
+('Other');
